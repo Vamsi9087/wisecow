@@ -73,9 +73,9 @@ jobs:
             [[ "$nic" =~ ^[a-zA-Z0-9]+$ ]]
             sudo -n mkdir -p /etc/systemd/system/k3s.service.d
             printf '[Service]\nExecStartPre=/bin/sh -c "iptables -C INPUT -i %s -p tcp --dport 6443 -j DROP || iptables -I INPUT -i %s -p tcp --dport 6443 -j DROP"\n' "$nic" "$nic" | sudo -n tee /etc/systemd/system/k3s.service.d/local-api.conf >/dev/null
-            sudo -n sed -i 's/--bind-address=127.0.0.1/--bind-address=0.0.0.0/' /etc/systemd/system/k3s.service
+            sudo -n sed -i 's/--bind-address=127.0.0.1/--advertise-address=172.31.43.34/' /etc/systemd/system/k3s.service
             sudo -n systemctl daemon-reload
-            sudo -n systemctl restart k3s
+            sudo -n timeout 90 systemctl restart k3s
           fi
           sudo -n k3s kubectl wait --for=condition=Ready nodes --all --timeout=120s
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
@@ -88,3 +88,10 @@ jobs:
           ip=$(live get service wisecow -o jsonpath='{.spec.clusterIP}')
           curl -fsS --retry 5 --retry-all-errors --max-time 10 "http://$ip:8080/" | grep '<pre>'
           df -h /
+  verify:
+    needs: live
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check public HTTPS from outside the runner
+        run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors --max-time 10 https://wisecow.3-25-238-96.sslip.io/ | grep '<pre>'
