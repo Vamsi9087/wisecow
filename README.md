@@ -1,5 +1,58 @@
 # Cow wisdom web server
 
+## AccuKnox assessment
+
+HTTPS client → Service 443 → Caddy 8443 → Wisecow 4499.
+Two pods serve requests. TLS ends inside each pod.
+The Service is cluster-only. Use port forwarding for local access.
+
+### Test on a fresh local cluster
+
+Install Docker, Kind, kubectl, OpenSSL, curl and Python 3.
+Run these commands from the repository root.
+
+    docker build -t wisecow:local .
+    kind create cluster --name wisecow
+    kind load docker-image wisecow:local --name wisecow
+    bash scripts/demo.sh wisecow:local
+
+The demo creates a one-day localhost certificate and verifies HTTPS.
+It stops port forwarding after the check. To reopen it, run
+
+    kubectl port-forward --address 127.0.0.1 service/wisecow 8443:443
+
+In another terminal, run
+
+    kubectl get secret wisecow-tls -o jsonpath='{.data.tls\\.crt}' | base64 -d > "$HOME/wisecow-demo.crt"
+    python3 scripts/health.py https://localhost:8443/ --ca "$HOME/wisecow-demo.crt"
+
+Remove the demo cluster with `kind delete cluster --name wisecow`.
+
+### GitHub Actions
+
+Each push publishes a commit-tagged image to GHCR and tests it
+in a fresh Kind cluster. The runner removes the cluster on exit.
+Enable Actions and allow package writes in your own repository.
+
+For persistent deployment, use a reachable cluster with a dedicated
+namespace and scoped kubeconfig. Pre-create the wisecow-tls Secret
+with a certificate matching your hostname. Grant the cluster pull
+access to the image, using a default ServiceAccount imagePullSecret
+for private packages. Store the base64 kubeconfig in the Actions
+secret KUBE_CONFIG_B64. Protect main and set the repository variable
+DEPLOY_ENABLED to true. Successful main builds then update the cluster.
+Restart the deployment after changing the certificate.
+
+### Python tasks 3 and 4
+
+    python3 scripts/logs.py /var/log/nginx/access.log
+    python3 scripts/health.py https://example.org
+
+The log report counts 404s and lists the top ten pages and IPs.
+The checker follows redirects. Final 2xx returns 0. Errors return 1.
+
+## Original upstream instructions
+
 ## Prerequisites
 
 ```

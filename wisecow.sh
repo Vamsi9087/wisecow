@@ -6,22 +6,11 @@ RSPFILE=response
 rm -f $RSPFILE
 mkfifo $RSPFILE
 
-get_api() {
-	read line
-	echo $line
-}
-
 handleRequest() {
-    # 1) Process the request
-	get_api
-	mod=`fortune`
-
-cat <<EOF > $RSPFILE
-HTTP/1.1 200
-
-
-<pre>`cowsay $mod`</pre>
-EOF
+    local line cow
+    while IFS= read -r line && [[ -n "${line%$'\r'}" ]]; do :; done
+    cow=$(fortune | cowsay | sed 's/\&/\&amp;/g;s/</\&lt;/g;s/>/\&gt;/g')
+    printf 'HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n<pre>%s</pre>\n' "$cow" > "$RSPFILE"
 }
 
 prerequisites() {
