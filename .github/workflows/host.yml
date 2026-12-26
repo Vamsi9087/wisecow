@@ -1,0 +1,19 @@
+name: Wisecow host check
+on: workflow_dispatch
+permissions: {}
+jobs:
+  check:
+    if: github.actor == github.repository_owner && github.ref == 'refs/heads/assessment/wisecow'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 2
+    steps:
+      - name: Check hosting requirements
+        run: |
+          hostname
+          free -m
+          df -h /
+          command -v docker k3s kubectl caddy kind || true
+          sudo -n true && echo sudo-ready || true
+          systemctl is-active k3s docker caddy || true
+          ss -lnt | grep -E ':(80|443|6443) ' || true
+          curl -fsS --max-time 8 https://checkip.amazonaws.com || true
