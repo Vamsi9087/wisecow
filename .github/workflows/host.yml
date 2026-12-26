@@ -3,7 +3,7 @@ on: workflow_dispatch
 permissions: {}
 jobs:
   check:
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/assessment/wisecow'
+    if: github.actor == github.repository_owner && github.repository == 'Vamsi9087/wisecow' && (github.ref == 'refs/heads/assessment/wisecow' || github.ref == 'refs/heads/deploy/k3s-recovery')
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 8
     steps:
@@ -25,7 +25,9 @@ jobs:
             curl -fsSL https://get.k3s.io -o "$RUNNER_TEMP/install-k3s"
             sudo -n sh "$RUNNER_TEMP/install-k3s" server --disable traefik --disable servicelb --disable metrics-server --flannel-backend=host-gw --bind-address=127.0.0.1
           fi
-          for i in {1..30}; do
+          sudo -n systemctl show k3s -p ActiveState,SubState,Result
+          sudo -n journalctl -u k3s -n 100 --no-pager | grep -Ei 'fatal|failed to start|address already in use|error executing|iptables|exit-code|permission denied' | grep -viE 'password|token|secret|credential' | tail -10 || true
+          for i in {1..3}; do
             sudo -n k3s kubectl get node "$(hostname)" && break
             sleep 3
           done
