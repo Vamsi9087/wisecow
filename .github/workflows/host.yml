@@ -25,5 +25,11 @@ jobs:
             curl -fsSL https://get.k3s.io -o "$RUNNER_TEMP/install-k3s"
             sudo -n sh "$RUNNER_TEMP/install-k3s" server --disable traefik --disable servicelb --disable metrics-server --flannel-backend=host-gw --bind-address=127.0.0.1
           fi
+          for i in {1..30}; do
+            sudo -n k3s kubectl get node "$(hostname)" && break
+            sleep 3
+          done
           sudo -n k3s kubectl wait --for=condition=Ready nodes --all --timeout=150s
           sudo -n k3s kubectl get pods -A
+          sudo -n k3s kubectl -n kube-system logs deployment/local-path-provisioner --tail=4 || true
+          sudo -n k3s kubectl -n wisecow logs deployment/wisecow -c caddy --tail=8 || true

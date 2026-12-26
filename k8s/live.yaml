@@ -1,0 +1,74 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: caddy-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wisecow
+spec:
+  selector: {app: wisecow}
+  ports:
+    - {name: https, port: 443, targetPort: 443}
+    - {name: internal, port: 8080, targetPort: 8080}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wisecow
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: wisecow}
+  template:
+    metadata:
+      labels: {app: wisecow}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: wisecow
+          image: wisecow:local
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /, port: 4499}
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /, port: 4499}
+            timeoutSeconds: 5
+            periodSeconds: 30
+        - name: caddy
+          image: caddy:2-alpine
+          ports:
+            - {containerPort: 80, hostPort: 80}
+            - {containerPort: 443, hostPort: 443}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cat > /tmp/Caddyfile <<'EOF'
+              wisecow.3-25-238-96.sslip.io, :8080 {
+                reverse_proxy 127.0.0.1:4499 {
+                  transport http {
+                    response_header_timeout 6s
+                  }
+                }
+              }
+              EOF
+              exec caddy run --config /tmp/Caddyfile --adapter caddyfile
+          readinessProbe:
+            tcpSocket: {port: 8080}
+          volumeMounts:
+            - {name: storage, mountPath: /data}
+      volumes:
+        - name: storage
+          persistentVolumeClaim: {claimName: caddy-data}

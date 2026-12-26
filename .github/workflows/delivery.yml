@@ -7,14 +7,14 @@ jobs:
   delivery:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: python3 scripts/test_tools.py
       - name: Build
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           docker build -t "$image" .
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -27,6 +27,14 @@ jobs:
         run: |
           kind load docker-image "$IMAGE" --name wisecow
           bash scripts/demo.sh "$IMAGE"
+      - if: github.ref == 'refs/heads/assessment/wisecow'
+        run: docker save "$IMAGE" | gzip > wisecow.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/assessment/wisecow'
+        with:
+          name: tested-image
+          path: wisecow.tar.gz
+          retention-days: 1
       - name: Update persistent cluster
         if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && vars.DEPLOY_ENABLED == 'true'
         env:
@@ -38,3 +46,45 @@ jobs:
           kubectl get secret wisecow-tls -o name
           sed "s|wisecow:local|$IMAGE|" k8s/app.yaml | kubectl apply -f -
           kubectl rollout status deployment/wisecow --timeout=180s
+  live:
+    needs: delivery
+    if: github.repository == 'Vamsi9087/wisecow' && github.actor == github.repository_owner && github.ref == 'refs/heads/assessment/wisecow'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 7
+    concurrency: wisecow-live
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-image
+          path: ${{ runner.temp }}
+      - name: Deploy tested image to K3s
+        run: |
+          set -euo pipefail
+          test "$(hostname)" = ip-172-31-43-34
+          # Pods reach the API via the node address. Restrict it to local traffic.
+          if sudo -n grep -q -- '--bind-address=127.0.0.1' /etc/systemd/system/k3s.service; then
+            nic=$(ip route show default | awk 'NR==1 {print $5}')
+            [[ "$nic" =~ ^[a-zA-Z0-9]+$ ]]
+            sudo -n mkdir -p /etc/systemd/system/k3s.service.d
+            printf '[Service]\nExecStartPre=/bin/sh -c "iptables -C INPUT -i %s -p tcp --dport 6443 -j DROP || iptables -I INPUT -i %s -p tcp --dport 6443 -j DROP"\n' "$nic" "$nic" | sudo -n tee /etc/systemd/system/k3s.service.d/local-api.conf >/dev/null
+            sudo -n sed -i 's/--bind-address=127.0.0.1/--bind-address=0.0.0.0/' /etc/systemd/system/k3s.service
+            sudo -n systemctl daemon-reload
+            sudo -n systemctl restart k3s
+          fi
+          sudo -n k3s kubectl wait --for=condition=Ready nodes --all --timeout=120s
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
+          gzip -dc "$RUNNER_TEMP/wisecow.tar.gz" | sudo -n k3s ctr images import -
+          cluster() { sudo -n k3s kubectl "$@"; }
+          cluster create namespace wisecow --dry-run=client -o yaml | cluster apply -f -
+          live() { cluster -n wisecow "$@"; }
+          sed "s|wisecow:local|$image|" k8s/live.yaml | live apply -f -
+          live rollout status deployment/wisecow --timeout=180s || { live get events; exit 1; }
+          ip=$(live get service wisecow -o jsonpath='{.spec.clusterIP}')
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "http://$ip:8080/" | grep '<pre>'
+          df -h /
