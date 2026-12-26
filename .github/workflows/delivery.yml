@@ -8,6 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: python3 scripts/test_tools.py
       - name: Build
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_SHA"
@@ -27,7 +28,7 @@ jobs:
           kind load docker-image "$IMAGE" --name wisecow
           bash scripts/demo.sh "$IMAGE"
       - name: Update persistent cluster
-        if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+        if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && vars.DEPLOY_ENABLED == 'true'
         env:
           CONFIG: ${{ secrets.KUBE_CONFIG_B64 }}
         run: |

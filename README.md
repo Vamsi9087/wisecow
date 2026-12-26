@@ -39,8 +39,8 @@ namespace and scoped kubeconfig. Pre-create the wisecow-tls Secret
 with a certificate matching your hostname. Grant the cluster pull
 access to the image, using a default ServiceAccount imagePullSecret
 for private packages. Store the base64 kubeconfig in the Actions
-secret KUBE_CONFIG_B64. Protect main and set the repository variable
-DEPLOY_ENABLED to true. Successful main builds then update the cluster.
+secret KUBE_CONFIG_B64. Protect the default branch and set the repository
+variable DEPLOY_ENABLED to true. Passing default branch builds then deploy.
 Restart the deployment after changing the certificate.
 
 ### Python tasks 3 and 4
