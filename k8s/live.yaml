@@ -57,10 +57,22 @@ spec:
             - |
               cat > /tmp/Caddyfile <<'EOF'
               wisecow.3-25-238-96.sslip.io, :8080 {
-                reverse_proxy 127.0.0.1:4499 {
-                  transport http {
-                    response_header_timeout 6s
+                @home {
+                  path /
+                  method GET HEAD
+                }
+                handle @home {
+                  reverse_proxy 127.0.0.1:4499 {
+                    lb_try_duration 3s
+                    lb_try_interval 100ms
+                    transport http {
+                      keepalive off
+                      response_header_timeout 6s
+                    }
                   }
+                }
+                handle {
+                  respond 404
                 }
               }
               EOF

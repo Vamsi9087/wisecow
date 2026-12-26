@@ -2,6 +2,16 @@
 
 ## AccuKnox assessment
 
+[Open the live Wisecow demo](https://wisecow.3-25-238-96.sslip.io/)
+
+Owner pushes to the default branch deploy the tested image to a
+dedicated K3s runner. Caddy serves HTTPS on port 443 and keeps its
+certificate on a persistent volume. A GitHub-hosted job checks the
+public page. This single-node demo briefly pauses during updates.
+The hostname depends on the EC2 public IPv4 address.
+
+### Temporary Kind test
+
 HTTPS client → Service 443 → Caddy 8443 → Wisecow 4499.
 Two pods serve requests. TLS ends inside each pod.
 The Service is cluster-only. Use port forwarding for local access.
