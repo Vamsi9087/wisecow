@@ -19,8 +19,11 @@ with open(args.log, errors="replace") as stream:
         pages[path.split("?")[0]] += 1
         clients[client] += 1
         missing += status == "404"
-print("Requests", sum(pages.values()), "404s", missing, "Skipped", skipped)
-for label, counts in [("Pages", pages), ("IPs", clients)]:
-    print(label)
+print("===== LOG ANALYSIS REPORT =====")
+print("Total Requests:", sum(pages.values()))
+print("404 Errors:", missing)
+print("Skipped Lines:", skipped)
+for label, counts in [("Requested Pages", pages), ("IP Addresses", clients)]:
+    print("\nTop 10", label)
     for name, count in counts.most_common(10):
-        print(count, name)
+        print(name, count)
