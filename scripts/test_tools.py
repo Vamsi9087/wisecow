@@ -25,7 +25,8 @@ class Tools(unittest.TestCase):
                 for code in (200, 204, 404, 503):
                     result = run_tool("health.py", f"http://127.0.0.1:{server.server_port}/{code}")
                     self.assertEqual(result.returncode, int(code >= 400))
-                    self.assertIn(str(code), result.stdout)
+                    self.assertIn(f"HTTP Status: {code}", result.stdout)
+                    self.assertIn("Application Status: " + ("UP" if code < 400 else "DOWN"), result.stdout)
             finally:
                 server.shutdown()
 
@@ -34,9 +35,9 @@ class Tools(unittest.TestCase):
             '127.0.0.1 - - [date] "GET /a HTTP/1.1" 404 3\n'
             '127.0.0.1 - - [date] "GET /a?q HTTP/1.1" 200 1\ninvalid\n'))
         self.assertEqual(result.returncode, 0)
-        self.assertIn("Requests 2 404s 1 Skipped 1", result.stdout)
-        self.assertIn("2 /a", result.stdout)
-        self.assertIn("2 127.0.0.1", result.stdout)
+        self.assertIn("Total Requests: 2\n404 Errors: 1\nSkipped Lines: 1", result.stdout)
+        self.assertIn("/a 2", result.stdout)
+        self.assertIn("127.0.0.1 2", result.stdout)
 
 
 if __name__ == "__main__":
